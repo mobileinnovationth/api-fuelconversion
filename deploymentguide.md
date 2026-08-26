@@ -26,7 +26,7 @@ cd /ITPv3AdditainalSystem/Fuel_API/api-fuelconversion
 
 git pull
 
-npm run build
+npm run pm2-start
 
 ```
 
