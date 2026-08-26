@@ -1,4 +1,4 @@
-const XLSX = require("xlsx");
+const ExcelJS = require("@ayocore/exceljs");
 const fs = require("fs");
 const path = require("path");
 
@@ -19,14 +19,14 @@ class ConverterService {
   /**
    * Main Function
    */
-  convert({
+  async convert({
     masterFile,
     fleetFile,
     outputFile,
     vehicleField = "vehicleNumber",
   }) {
-    const master = this.readMaster(masterFile);
-    const fleet = this.readFleet(fleetFile);
+    const master = await this.readMaster(masterFile);
+    const fleet = await this.readFleet(fleetFile);
 
     const masterMap = this.buildMasterMap(master);
 
@@ -50,29 +50,131 @@ class ConverterService {
 
   /**
    * Read Master Excel (.xlsx)
+   *
+   * Return:
+   * [
+   *   {
+   *     CardNumber: "...",
+   *     VehicleNumber: "...",
+   *     VehicleCode: "..."
+   *   }
+   * ]
    */
-  readMaster(filePath) {
-    const workbook = XLSX.readFile(filePath);
+  async readMaster(filePath) {
+    const workbook = new ExcelJS.Workbook();
 
-    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    await workbook.xlsx.readFile(filePath);
 
-    return XLSX.utils.sheet_to_json(sheet, {
-      defval: "",
-    });
+    const sheet = workbook.worksheets[0];
+
+    if (!sheet) {
+      throw new Error("Excel file does not contain any worksheet");
+    }
+
+    const rows = [];
+
+    // First row = Header
+    const headerRow = sheet.getRow(1);
+
+    const headers = headerRow.values
+      .slice(1)
+      .map((value) => String(value ?? "").trim());
+
+    for (let rowNumber = 2; rowNumber <= sheet.rowCount; rowNumber++) {
+      const row = sheet.getRow(rowNumber);
+
+      const data = {};
+
+      headers.forEach((header, index) => {
+        if (!header) return;
+
+        const cell = row.getCell(index + 1);
+
+        data[header] = this.getCellValue(cell);
+      });
+
+      rows.push(data);
+    }
+
+    return rows;
   }
 
   /**
    * Read Fleet Excel (.xlsx)
+   *
+   * Return:
+   * [
+   *   [header1, header2, ...],
+   *   [value1, value2, ...],
+   * ]
    */
-  readFleet(filePath) {
-    const workbook = XLSX.readFile(filePath);
+  async readFleet(filePath) {
+    const workbook = new ExcelJS.Workbook();
 
-    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    await workbook.xlsx.readFile(filePath);
 
-    return XLSX.utils.sheet_to_json(sheet, {
-      header: 1,
-      defval: "",
+    const sheet = workbook.worksheets[0];
+
+    if (!sheet) {
+      throw new Error("Excel file does not contain any worksheet");
+    }
+
+    const rows = [];
+
+    sheet.eachRow({ includeEmpty: true }, (row) => {
+      // ExcelJS row.values starts at index 1
+      // Convert to zero-based array to match the old XLSX behavior
+      rows.push(row.values.slice(1).map((value) => this.getCellValue(value)));
     });
+
+    return rows;
+  }
+
+  /**
+   * Get ExcelJS Cell Value
+   */
+  getCellValue(cell) {
+    if (cell === null || cell === undefined) {
+      return "";
+    }
+
+    // ExcelJS Cell object
+    if (cell.value !== undefined) {
+      return this.normalizeCellValue(cell.value);
+    }
+
+    return this.normalizeCellValue(cell);
+  }
+
+  /**
+   * Normalize Excel cell value
+   */
+  normalizeCellValue(value) {
+    if (value === null || value === undefined) {
+      return "";
+    }
+
+    // Date
+    if (value instanceof Date) {
+      return value;
+    }
+
+    // Formula
+    if (typeof value === "object" && value.result !== undefined) {
+      return this.normalizeCellValue(value.result);
+    }
+
+    // Rich text
+    if (typeof value === "object" && Array.isArray(value.richText)) {
+      return value.richText.map((item) => item.text).join("");
+    }
+
+    // Hyperlink
+    if (typeof value === "object" && value.text !== undefined) {
+      return value.text;
+    }
+
+    return value;
   }
 
   /**
@@ -106,64 +208,61 @@ class ConverterService {
    * Convert Fleet -> CSV
    */
   convertRows({ fleet, masterMap, vehicleField }) {
-    try {
-      const rows = [];
-      const missingCards = [];
+    const rows = [];
+    const missingCards = [];
 
-      // Skip Header
-      for (let i = 1; i < fleet.length; i++) {
-        const row = fleet[i];
+    // Skip Header
+    for (let i = 1; i < fleet.length; i++) {
+      const row = fleet[i];
 
-        if (!row || row.length === 0) continue;
+      if (!row || row.length === 0) continue;
 
-        const rawDate = String(row[FLEET_COLUMNS.DATE] || "").trim();
-        const rawTime = String(row[FLEET_COLUMNS.TIME] || "").trim();
+      const rawDate = String(row[FLEET_COLUMNS.DATE] || "").trim();
+      const rawTime = String(row[FLEET_COLUMNS.TIME] || "").trim();
 
-        const date = rawDate
-          ? dayjs(rawDate, "DD/MM/YYYY", true).format("YYYY-MM-DD")
-          : "";
+      const date = rawDate
+        ? dayjs(rawDate, "DD/MM/YYYY", true).format("YYYY-MM-DD")
+        : "";
 
-        const time = rawTime
-          ? dayjs(rawTime, "HH:mm:ss", true).format("HH:mm:ss")
-          : "";
+      const time = rawTime
+        ? dayjs(rawTime, "HH:mm:ss", true).format("HH:mm:ss")
+        : "";
 
-        const cardNumber = String(row[FLEET_COLUMNS.CARD_NUMBER] || "").trim();
-        const amount = String(
-          Math.floor(row[FLEET_COLUMNS.AMOUNT] * 100) || 0,
-        ).padStart(9, "0");
+      const cardNumber = String(row[FLEET_COLUMNS.CARD_NUMBER] || "").trim();
 
-        // Skip invalid row
-        if (!date || !time || !cardNumber) continue;
+      const amountValue = Number(row[FLEET_COLUMNS.AMOUNT] || 0);
 
-        const master = masterMap.get(cardNumber);
+      const amount = String(Math.floor(amountValue * 100)).padStart(9, "0");
 
-        if (!master) {
-          missingCards.push({
-            row: i + 1,
-            cardNumber,
-          });
+      // Skip invalid row
+      if (!date || !time || !cardNumber) continue;
 
-          continue;
-        }
+      const master = masterMap.get(cardNumber);
 
-        rows.push([
-          `${date} ${time}`,
-          vehicleField === "vehicleCode"
-            ? master.vehicleCode
-            : master.vehicleNumber,
-          1,
-          11,
-          amount,
-        ]);
+      if (!master) {
+        missingCards.push({
+          row: i + 1,
+          cardNumber,
+        });
+
+        continue;
       }
 
-      return {
-        rows,
-        missingCards,
-      };
-    } catch (e) {
-      console.error("Error in convertRows:", e);
+      rows.push([
+        `${date} ${time}`,
+        vehicleField === "vehicleCode"
+          ? master.vehicleCode
+          : master.vehicleNumber,
+        1,
+        11,
+        amount,
+      ]);
     }
+
+    return {
+      rows,
+      missingCards,
+    };
   }
 
   /**

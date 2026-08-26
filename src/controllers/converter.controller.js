@@ -9,7 +9,7 @@ exports.convert = async (req, res, next) => {
     const fileName = `${vehicleField}_output_${Date.now()}.csv`;
     const outputFile = path.join("uploads", fileName);
 
-    const result = converterService.convert({
+    const result = await converterService.convert({
       masterFile: req.files.master[0].path,
       fleetFile: req.files.fleet[0].path,
       outputFile,
