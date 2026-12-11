@@ -31,6 +31,9 @@ const openapiSpec = require("./docs/openapi");
 app.get("/api-docs.json", (req, res) => res.json(openapiSpec));
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(openapiSpec));
 
+// API usage guide (apiguide.md rendered as a page)
+app.use("/api-guide", require("./routes/apiGuide.routes"));
+
 // Register routes
 const routes = require("./routes");
 app.use(`/api/v1`, routes);
