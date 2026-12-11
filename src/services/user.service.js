@@ -64,6 +64,29 @@ exports.isUsernameTaken = async (username) => {
   return rows[0].count > 0;
 };
 
+// Checks a password against the SUPERADMIN account (used to confirm admin actions)
+exports.verifySuperAdminPassword = async (password) => {
+  if (!password) return false;
+  const admin = await exports.getUserByUsername(SUPERADMIN_USERNAME);
+  if (!admin) return false;
+  return bcrypt.compare(password, admin.password_hash);
+};
+
+// Admin reset: sets a new password without needing the old one
+exports.resetPassword = async (userId, newPassword) => {
+  const passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+  const result = await db.query(
+    "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
+    [passwordHash, new Date(), userId],
+  );
+
+  if (result.affectedRows === 0) {
+    const error = new Error("User not found");
+    error.code = "USER_NOT_FOUND";
+    throw error;
+  }
+};
+
 exports.getUserByUsername = async (username) => {
   const sql = "SELECT * FROM users WHERE username = ?";
   const rows = await db.query(sql, [username]);
@@ -124,10 +147,10 @@ exports.updatePassword = async (userId, currentPassword, newPassword) => {
   const result = await db.query(
     `
     UPDATE users
-    SET password_hash = ?, password_changed_at = ?, updated_at = ?
+    SET password_hash = ?, updated_at = ?
     WHERE id = ?
     `,
-    [passwordHash, now, now, userId],
+    [passwordHash, now, userId],
   );
 
   if (result.affectedRows === 0) {

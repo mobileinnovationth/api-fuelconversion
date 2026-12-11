@@ -25,6 +25,8 @@ module.exports = {
       "API for companies, users and converting fleet fuel files to CSV.",
   },
   servers: [{ url: "/api/v1" }],
+  // Every route needs the token from POST /auth/login unless it says otherwise
+  security: [{ bearerAuth: [] }],
   tags: [
     { name: "Auth" },
     { name: "Companies" },
@@ -33,7 +35,7 @@ module.exports = {
   ],
   components: {
     securitySchemes: {
-      basicAuth: { type: "http", scheme: "basic" },
+      bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" },
     },
     schemas: {
       Error: {
@@ -69,7 +71,8 @@ module.exports = {
     "/auth/login": {
       post: {
         tags: ["Auth"],
-        summary: "Verify username and password",
+        summary: "Sign in — returns access_token for the Authorization: Bearer header",
+        security: [],
         requestBody: {
           required: true,
           content: {
@@ -80,6 +83,7 @@ module.exports = {
                 properties: {
                   username: { type: "string", example: "admin" },
                   password: { type: "string", example: "secret123" },
+                  remember: { type: "boolean", description: "true = 30-day token, otherwise 12 hours" },
                 },
               },
             },
@@ -99,6 +103,8 @@ module.exports = {
                       properties: {
                         isMatch: { type: "boolean" },
                         user: { $ref: "#/components/schemas/User" },
+                        access_token: { type: "string" },
+                        expires_in: { type: "string", example: "12h" },
                       },
                     },
                   },
@@ -107,6 +113,36 @@ module.exports = {
             },
           },
           400: errorResponse,
+          401: errorResponse,
+          500: errorResponse,
+        },
+      },
+    },
+
+    "/auth/change-password": {
+      post: {
+        tags: ["Auth"],
+        summary: "Change your own password (signed-in user)",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["currentPassword", "newPassword"],
+                properties: {
+                  currentPassword: { type: "string" },
+                  newPassword: { type: "string", minLength: 6 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: "Password changed" },
+          400: errorResponse,
+          401: errorResponse,
+          404: errorResponse,
           500: errorResponse,
         },
       },
@@ -203,14 +239,20 @@ module.exports = {
               },
             },
           },
+          400: errorResponse,
+          404: errorResponse,
+          409: errorResponse,
+          422: errorResponse,
           500: errorResponse,
         },
       },
       delete: {
         tags: ["Companies"],
-        summary: "Delete a company (also deletes its users)",
+        summary: "Delete a company (also deletes its users; not allowed for the SUPERADMIN company)",
         responses: {
           204: { description: "Deleted" },
+          400: errorResponse,
+          404: errorResponse,
           500: errorResponse,
         },
       },
@@ -356,6 +398,34 @@ module.exports = {
           200: { description: "Deleted" },
           400: errorResponse,
           403: errorResponse,
+          404: errorResponse,
+          500: errorResponse,
+        },
+      },
+    },
+    "/users/{id}/password": {
+      parameters: [idParam()],
+      put: {
+        tags: ["Users"],
+        summary: "Reset a user password (confirmed with the SUPERADMIN password)",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["new_password", "admin_password"],
+                properties: {
+                  new_password: { type: "string", minLength: 6, example: "newSecret123" },
+                  admin_password: { type: "string", description: "Current password of the SUPERADMIN account" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: "Password reset" },
+          400: errorResponse,
           404: errorResponse,
           500: errorResponse,
         },

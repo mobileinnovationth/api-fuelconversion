@@ -8,6 +8,8 @@ router.get("/:id", userController.getUserById);
 
 router.post("/", userController.createUser);
 
+router.put("/:id/password", userController.resetPassword);
+
 router.delete("/:id", userController.deleteUserById);
 
 module.exports = router;

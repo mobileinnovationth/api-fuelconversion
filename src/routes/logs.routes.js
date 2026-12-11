@@ -1,38 +1,39 @@
 // Error log viewer: GET /logs (page) and GET /logs/data (JSON).
-// Protected with its own Basic Auth (LOGS_USER / LOGS_PASSWORD in .env) so it
-// still works when the database is down.
+// Opened directly in a browser, so it uses Basic Auth (the browser's login
+// prompt) with the SUPERADMIN username/password from the users table.
 const express = require("express");
-const crypto = require("crypto");
 const path = require("path");
 const { readLogs, listDates, today } = require("../utils/errorLog");
+const authService = require("../services/auth.service");
+const userService = require("../services/user.service");
 
 const router = express.Router();
 
-const safeEqual = (a, b) => {
-  const ha = crypto.createHash("sha256").update(String(a)).digest();
-  const hb = crypto.createHash("sha256").update(String(b)).digest();
-  return crypto.timingSafeEqual(ha, hb);
+const askForLogin = (res) => {
+  res.set("WWW-Authenticate", 'Basic realm="Error logs", charset="UTF-8"');
+  res.status(401).send("Sign in with the SUPERADMIN account");
 };
 
-router.use((req, res, next) => {
-  const { LOGS_USER = "admin", LOGS_PASSWORD } = process.env;
-  if (!LOGS_PASSWORD) {
-    return res
-      .status(503)
-      .send("Log viewer disabled: set LOGS_PASSWORD in .env and restart.");
-  }
+router.use(async (req, res, next) => {
   const [scheme, encoded] = (req.headers.authorization || "").split(" ");
-  if (scheme === "Basic" && encoded) {
-    const decoded = Buffer.from(encoded, "base64").toString("utf8");
-    const i = decoded.indexOf(":");
-    const user = decoded.slice(0, i);
-    const pass = decoded.slice(i + 1);
-    if (i > 0 && safeEqual(user, LOGS_USER) && safeEqual(pass, LOGS_PASSWORD)) {
-      return next();
-    }
+  if (scheme !== "Basic" || !encoded) return askForLogin(res);
+
+  const decoded = Buffer.from(encoded, "base64").toString("utf8");
+  const i = decoded.indexOf(":");
+  if (i <= 0) return askForLogin(res);
+  const username = decoded.slice(0, i);
+  const password = decoded.slice(i + 1);
+
+  try {
+    const { isMatch, user } = await authService.verifyPassword(username, password);
+    if (!isMatch || !userService.isSuperAdmin(user)) return askForLogin(res);
+    next();
+  } catch (error) {
+    // DB down: logs can still be read on the server in logs/error-*.log
+    res
+      .status(503)
+      .send(`Cannot check login (database error: ${error.message}). Read logs/error-*.log on the server instead.`);
   }
-  res.set("WWW-Authenticate", 'Basic realm="Error logs", charset="UTF-8"');
-  res.status(401).send("Authentication required");
 });
 
 router.get("/data", (req, res) => {
