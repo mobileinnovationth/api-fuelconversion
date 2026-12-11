@@ -232,11 +232,36 @@ Rules and errors:
 
 | Path | Description |
 |------|------|
-| `GET /` (base URL) | health check: `{ success, message, version, status: "OK", timestamp }` — `version` is the deployed API version |
+| `GET /health` (also `GET /` at the base URL) | health check, public — see below |
 | `GET /logs` | error log viewer page (public). Shows the full error, stack trace, SQL and request for each failed request; passwords and tokens are hidden |
 | `GET /logs/data?date=YYYY-MM-DD&q=text&limit=200` | the same log entries as JSON |
 | `/api-docs` (outside the base URL) | Swagger UI · `/api-docs.json` for the OpenAPI spec (import into Postman) |
 | `/api-guide` (outside the base URL) | this guide as a web page · `/api-guide/raw` for the Markdown |
+
+### `GET /health` — health check
+
+Public. Also checks the database (`SELECT 1`, 3-second timeout). Use it for uptime monitoring.
+
+**200** when everything works:
+
+```json
+{
+  "success": true,
+  "message": "Fuel Conversion API v1",
+  "status": "OK",
+  "version": "1.0.4",
+  "commit": "a69cee8",
+  "startedAt": "2026-12-11T10:24:26.696Z",
+  "uptimeSeconds": 3600,
+  "database": { "status": "up", "latencyMs": 2 },
+  "timestamp": "2026-12-11T11:24:26.696Z"
+}
+```
+
+**503** when the database can't be reached: `"success": false`, `"status": "DEGRADED"`, `"database": { "status": "down", "latencyMs": 3000, "error": "ECONNREFUSED" }`. Only the error code is shown, never host names or credentials.
+
+- `version` / `commit`: which code is deployed.
+- `startedAt` / `uptimeSeconds`: when the API last restarted.
 
 ---
 

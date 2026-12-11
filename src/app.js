@@ -1,7 +1,6 @@
 const express = require("express");
 const cors = require("cors");
 
-const { version } = require("../package.json");
 const errorLog = require("./utils/errorLog");
 
 errorLog.install(); // capture console.error / unhandled errors into logs/
@@ -15,15 +14,8 @@ app.use(express.json());
 // Root
 app.get("/", (req, res) => res.redirect(`/api/v1`));
 
-app.get("/api/v1", (req, res) => {
-  res.json({
-    success: true,
-    message: "Fuel Conversion API v1",
-    version: version || "1.0.0",
-    status: "OK",
-    timestamp: new Date().toISOString(),
-  });
-});
+// Health check (public): GET /api/v1 and GET /api/v1/health — checks the database too
+app.use("/api/v1", require("./routes/health.routes"));
 
 // Swagger UI
 const swaggerUi = require("swagger-ui-express");

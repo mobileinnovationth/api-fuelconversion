@@ -89,7 +89,7 @@ Right after deploying, open the website. With no users, it goes to the setup pag
 
 | Check | Expected |
 |------|------|
-| `https://api-fuelconversion.mobileinnovation.asia/api/v1` | `"status": "OK"` and `"version"` = the version in `package.json` you just pulled |
+| `https://api-fuelconversion.mobileinnovation.asia/api/v1/health` | `200`, `"status": "OK"`, `"database": { "status": "up" }`, and `"version"` / `"commit"` = what you just pulled. `503` + `"DEGRADED"` means the API can't reach MySQL |
 | `.../api/v1/setup/status` | `needsSetup: false` (after setup) |
 | Sign in on the website | works; users and companies pages open for `SUPER_ADMIN` |
 | `.../api-docs` | Swagger UI |

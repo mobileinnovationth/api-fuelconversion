@@ -21,13 +21,23 @@ module.exports = {
   info: {
     title: "Fuel Conversion API",
     version: version || "1.0.0",
-    description:
+    description: [
       "API for companies, users and converting fleet fuel files to CSV.",
+      "",
+      "📖 **[API usage guide](/api-guide)**: sign-in flow, error codes, file formats and examples.",
+      "",
+      "To try protected endpoints: call `POST /auth/login`, copy `access_token`, then click **Authorize**.",
+    ].join("\n"),
+  },
+  externalDocs: {
+    description: "API usage guide",
+    url: "/api-guide",
   },
   servers: [{ url: "/api/v1" }],
   // Every route needs the token from POST /auth/login unless it says otherwise
   security: [{ bearerAuth: [] }],
   tags: [
+    { name: "Health" },
     { name: "Setup" },
     { name: "Auth" },
     { name: "Companies" },
@@ -116,6 +126,45 @@ module.exports = {
           400: errorResponse,
           401: errorResponse,
           500: errorResponse,
+        },
+      },
+    },
+
+    "/health": {
+      get: {
+        tags: ["Health"],
+        summary: "Health check — API version, uptime and database status (also at GET /api/v1)",
+        security: [],
+        responses: {
+          200: {
+            description: "API and database are up",
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  properties: {
+                    success: { type: "boolean", example: true },
+                    message: { type: "string", example: "Fuel Conversion API v1" },
+                    status: { type: "string", enum: ["OK", "DEGRADED"], example: "OK" },
+                    version: { type: "string", example: "1.0.4" },
+                    commit: { type: "string", example: "a69cee8" },
+                    startedAt: { type: "string", format: "date-time" },
+                    uptimeSeconds: { type: "integer", example: 3600 },
+                    database: {
+                      type: "object",
+                      properties: {
+                        status: { type: "string", enum: ["up", "down"] },
+                        latencyMs: { type: "integer", example: 2 },
+                        error: { type: "string", example: "ECONNREFUSED" },
+                      },
+                    },
+                    timestamp: { type: "string", format: "date-time" },
+                  },
+                },
+              },
+            },
+          },
+          503: { description: "Database unreachable (status DEGRADED, database.status down)" },
         },
       },
     },
