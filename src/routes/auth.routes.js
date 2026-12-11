@@ -10,4 +10,7 @@ router.post("/login", authController.verifyPassword);
 // Signed-in user changes their own password: { currentPassword, newPassword }
 router.post("/change-password", requireAuth, userController.updatePassword);
 
+// Signed-in user renames themselves: { username, currentPassword } -> new access_token
+router.post("/change-username", requireAuth, authController.changeUsername);
+
 module.exports = router;

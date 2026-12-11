@@ -9,10 +9,10 @@ const SALT_ROUNDS = 10;
 // Columns that are safe to send to clients (never password_hash)
 const PUBLIC_COLUMNS = "id, username, company_code, created_at, updated_at";
 
-// There is no role column — the SUPERADMIN account is identified by its username
-const SUPERADMIN_USERNAME = "SUPERADMIN";
-exports.isSuperAdmin = (user) =>
-  String(user?.username || "").toUpperCase() === SUPERADMIN_USERNAME;
+const { SUPER_ADMIN_USERNAME, isSuperAdminName } = require("../utils/superAdmin");
+
+// There is no role column — the SUPER_ADMIN account is identified by its username
+exports.isSuperAdmin = (user) => isSuperAdminName(user?.username);
 
 exports.createUser = async ({ username, password, company_code }) => {
   try {
@@ -64,10 +64,10 @@ exports.isUsernameTaken = async (username) => {
   return rows[0].count > 0;
 };
 
-// Checks a password against the SUPERADMIN account (used to confirm admin actions)
+// Checks a password against the SUPER_ADMIN account (used to confirm admin actions)
 exports.verifySuperAdminPassword = async (password) => {
   if (!password) return false;
-  const admin = await exports.getUserByUsername(SUPERADMIN_USERNAME);
+  const admin = await exports.getUserByUsername(SUPER_ADMIN_USERNAME);
   if (!admin) return false;
   return bcrypt.compare(password, admin.password_hash);
 };
@@ -175,7 +175,9 @@ exports.changeUsername = async (userId, newUsername) => {
   ]);
 
   if (!user) {
-    throw new Error("User not found");
+    const error = new Error("User not found");
+    error.code = "USER_NOT_FOUND";
+    throw error;
   }
 
   // 2. เช็คชื่อเหมือนเดิม

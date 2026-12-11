@@ -28,6 +28,7 @@ exports.requireAuth = async (req, res, next) => {
       return unauthorized(res, "Account no longer exists", "USER_NOT_FOUND");
     }
     req.user = { id: user.id, username: user.username, company_code: user.company_code };
+    req.tokenExp = claims.exp; // used when a token has to be re-issued
     next();
   } catch (error) {
     next(error);
@@ -39,7 +40,7 @@ exports.requireSuperAdmin = (req, res, next) => {
   if (!userService.isSuperAdmin(req.user)) {
     return res.status(403).json({
       success: false,
-      message: "Only the SUPERADMIN account can do this",
+      message: "Only the SUPER_ADMIN account can do this",
       code: "SUPERADMIN_ONLY",
     });
   }

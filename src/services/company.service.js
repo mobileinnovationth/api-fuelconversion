@@ -1,4 +1,5 @@
 const db = require("../config/mysqlConfig.js");
+const { SUPER_ADMIN_USERNAME } = require("../utils/superAdmin");
 
 // FUNCTION:
 function companyIdGenerator(insertId, name) {
@@ -94,13 +95,13 @@ exports.deleteCompany = async (id) => {
       throw error;
     }
 
-    // Deleting this company would also delete the SUPERADMIN account
+    // Deleting this company would also delete the SUPER_ADMIN account
     const admins = await db.query(
       "SELECT id FROM users WHERE company_code = ? AND UPPER(username) = ?",
-      [company.company_code, "SUPERADMIN"],
+      [company.company_code, SUPER_ADMIN_USERNAME],
     );
     if (admins.length > 0) {
-      const error = new Error("This company contains the SUPERADMIN account");
+      const error = new Error("This company contains the SUPER_ADMIN account");
       error.code = "COMPANY_HAS_SUPERADMIN";
       throw error;
     }

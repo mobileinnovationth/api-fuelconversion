@@ -35,8 +35,15 @@ exports.signAccessToken = (user, remember = false) => {
   return { token, expiresIn };
 };
 
-// Returns { id, username } or throws (expired / invalid signature)
+// New token for the same session after the username changes: keeps the
+// original expiry (exp = seconds since epoch) so "remember me" is unchanged
+exports.reissueAccessToken = (user, exp) =>
+  jwt.sign({ username: user.username, exp }, secret, {
+    subject: String(user.id),
+  });
+
+// Returns { id, username, exp } or throws (expired / invalid signature)
 exports.verifyAccessToken = (token) => {
   const payload = jwt.verify(token, secret);
-  return { id: Number(payload.sub), username: payload.username };
+  return { id: Number(payload.sub), username: payload.username, exp: payload.exp };
 };

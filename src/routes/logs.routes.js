@@ -1,6 +1,6 @@
 // Error log viewer: GET /logs (page) and GET /logs/data (JSON).
 // Opened directly in a browser, so it uses Basic Auth (the browser's login
-// prompt) with the SUPERADMIN username/password from the users table.
+// prompt) with the SUPER_ADMIN username/password from the users table.
 const express = require("express");
 const path = require("path");
 const { readLogs, listDates, today } = require("../utils/errorLog");
@@ -11,7 +11,7 @@ const router = express.Router();
 
 const askForLogin = (res) => {
   res.set("WWW-Authenticate", 'Basic realm="Error logs", charset="UTF-8"');
-  res.status(401).send("Sign in with the SUPERADMIN account");
+  res.status(401).send("Sign in with the SUPER_ADMIN account");
 };
 
 router.use(async (req, res, next) => {

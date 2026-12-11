@@ -14,7 +14,7 @@ function sendError(res, error, fallbackLog) {
   }
   if (error.code === "COMPANY_HAS_SUPERADMIN") {
     return res.status(400).json({
-      message: "Cannot delete the company that contains the SUPERADMIN account",
+      message: "Cannot delete the company that contains the SUPER_ADMIN account",
     });
   }
   console.error(fallbackLog, error);

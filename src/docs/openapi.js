@@ -28,6 +28,7 @@ module.exports = {
   // Every route needs the token from POST /auth/login unless it says otherwise
   security: [{ bearerAuth: [] }],
   tags: [
+    { name: "Setup" },
     { name: "Auth" },
     { name: "Companies" },
     { name: "Users" },
@@ -119,6 +120,70 @@ module.exports = {
       },
     },
 
+    "/setup/status": {
+      get: {
+        tags: ["Setup"],
+        summary: "First run? needsSetup is true while there are no users",
+        security: [],
+        responses: { 200: { description: "{ success, data: { needsSetup } }" }, 500: errorResponse },
+      },
+    },
+    "/setup": {
+      post: {
+        tags: ["Setup"],
+        summary: "Create the first company and the SUPER_ADMIN account (only while there are no users)",
+        security: [],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["company_name", "password"],
+                properties: {
+                  company_name: { type: "string", example: "Mobile Innovation" },
+                  password: { type: "string", minLength: 8 },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          201: { description: "Created; same response as /auth/login (signed in as SUPER_ADMIN)" },
+          400: errorResponse,
+          409: errorResponse,
+          500: errorResponse,
+        },
+      },
+    },
+    "/auth/change-username": {
+      post: {
+        tags: ["Auth"],
+        summary: "Change your own username (returns a new access_token; not for SUPER_ADMIN)",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["username", "currentPassword"],
+                properties: {
+                  username: { type: "string", pattern: "^[a-zA-Z0-9_]{3,30}$" },
+                  currentPassword: { type: "string" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: "Renamed; use the new access_token from now on" },
+          400: errorResponse,
+          401: errorResponse,
+          409: errorResponse,
+          500: errorResponse,
+        },
+      },
+    },
     "/auth/change-password": {
       post: {
         tags: ["Auth"],
@@ -248,7 +313,7 @@ module.exports = {
       },
       delete: {
         tags: ["Companies"],
-        summary: "Delete a company (also deletes its users; not allowed for the SUPERADMIN company)",
+        summary: "Delete a company (also deletes its users; not allowed for the SUPER_ADMIN company)",
         responses: {
           204: { description: "Deleted" },
           400: errorResponse,
@@ -393,7 +458,7 @@ module.exports = {
       },
       delete: {
         tags: ["Users"],
-        summary: "Delete a user (the SUPERADMIN account cannot be deleted)",
+        summary: "Delete a user (the SUPER_ADMIN account cannot be deleted)",
         responses: {
           200: { description: "Deleted" },
           400: errorResponse,
@@ -407,7 +472,7 @@ module.exports = {
       parameters: [idParam()],
       put: {
         tags: ["Users"],
-        summary: "Reset a user password (confirmed with the SUPERADMIN password)",
+        summary: "Reset a user password (confirmed with the SUPER_ADMIN password)",
         requestBody: {
           required: true,
           content: {
@@ -417,7 +482,7 @@ module.exports = {
                 required: ["new_password", "admin_password"],
                 properties: {
                   new_password: { type: "string", minLength: 6, example: "newSecret123" },
-                  admin_password: { type: "string", description: "Current password of the SUPERADMIN account" },
+                  admin_password: { type: "string", description: "Current password of the SUPER_ADMIN account" },
                 },
               },
             },
@@ -427,6 +492,35 @@ module.exports = {
           200: { description: "Password reset" },
           400: errorResponse,
           404: errorResponse,
+          500: errorResponse,
+        },
+      },
+    },
+
+    "/users/{id}/username": {
+      parameters: [idParam()],
+      put: {
+        tags: ["Users"],
+        summary: "Rename a user (SUPER_ADMIN; the SUPER_ADMIN account cannot be renamed)",
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["username"],
+                properties: {
+                  username: { type: "string", pattern: "^[a-zA-Z0-9_]{3,30}$" },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: "Renamed" },
+          400: errorResponse,
+          404: errorResponse,
+          409: errorResponse,
           500: errorResponse,
         },
       },
