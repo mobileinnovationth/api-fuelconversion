@@ -59,8 +59,6 @@ module.exports = {
           id: { type: "integer", example: 1 },
           company_code: { type: "string", example: "CMP-20261211-M01" },
           username: { type: "string", example: "admin" },
-          role: { type: "string", example: "user" },
-          is_active: { type: "integer", example: 1 },
           created_at: { type: "string", format: "date-time" },
           updated_at: { type: "string", format: "date-time" },
         },
@@ -353,8 +351,7 @@ module.exports = {
       },
       delete: {
         tags: ["Users"],
-        summary: "Delete a user (requires Basic Auth; superadmin cannot be deleted)",
-        security: [{ basicAuth: [] }],
+        summary: "Delete a user (the SUPERADMIN account cannot be deleted)",
         responses: {
           200: { description: "Deleted" },
           400: errorResponse,

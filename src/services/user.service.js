@@ -6,6 +6,14 @@ const bcrypt = require("bcrypt");
 
 const SALT_ROUNDS = 10;
 
+// Columns that are safe to send to clients (never password_hash)
+const PUBLIC_COLUMNS = "id, username, company_code, created_at, updated_at";
+
+// There is no role column — the SUPERADMIN account is identified by its username
+const SUPERADMIN_USERNAME = "SUPERADMIN";
+exports.isSuperAdmin = (user) =>
+  String(user?.username || "").toUpperCase() === SUPERADMIN_USERNAME;
+
 exports.createUser = async ({ username, password, company_code }) => {
   try {
     if (!username || !password || !company_code) {
@@ -63,13 +71,13 @@ exports.getUserByUsername = async (username) => {
 };
 
 exports.getUserById = async (userId) => {
-  const sql = "SELECT * FROM users WHERE id = ?";
+  const sql = `SELECT ${PUBLIC_COLUMNS} FROM users WHERE id = ?`;
   const rows = await db.query(sql, [userId]);
   return rows[0];
 };
 
 exports.getAllUsers = async () => {
-  const sql = "SELECT * FROM users";
+  const sql = `SELECT ${PUBLIC_COLUMNS} FROM users ORDER BY id`;
   const rows = await db.query(sql);
   return rows;
 };
@@ -193,9 +201,9 @@ exports.deleteUserById = async (userId) => {
   }
 
   // 2. 🚫 ห้ามลบ superadmin
-  if (user.role === "superadmin") {
+  if (exports.isSuperAdmin(user)) {
     const error = new Error("Cannot delete superadmin user");
-    error.code = "CANNOT_DELETE_SUPERADMIN";
+    error.code = "SUPERADMIN_DELETE_DENIED";
     throw error;
   }
 

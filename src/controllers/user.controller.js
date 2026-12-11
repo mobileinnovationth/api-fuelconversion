@@ -144,19 +144,22 @@ exports.deleteUserById = async (req, res) => {
     const { id } = req.params;
 
     const targetUserId = Number(id);
-    const currentUserId = Number(req.user.id);
-
-    if (Number.isNaN(targetUserId) || Number.isNaN(currentUserId)) {
-      throw new Error("INVALID_USER_ID");
+    if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid user id",
+      });
     }
 
+    // req.user is only set when an auth middleware runs on this route
+    const currentUserId = Number(req.user?.id);
     if (targetUserId === currentUserId) {
       const error = new Error("Cannot delete yourself");
       error.code = "CANNOT_DELETE_SELF";
       throw error;
     }
 
-    await userService.deleteUserById(id);
+    await userService.deleteUserById(targetUserId);
     res.status(200).json({
       success: true,
       message: "User deleted successfully",
@@ -180,6 +183,7 @@ exports.deleteUserById = async (req, res) => {
         message: "Superadmin accounts cannot be deleted",
       });
     }
+    console.error("Error deleting user:", error);
     res.status(500).json({
       success: false,
       message: "Internal server error",
