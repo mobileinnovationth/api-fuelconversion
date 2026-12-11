@@ -6,9 +6,9 @@
 const mysql = require("mysql2/promise");
 const { databaseConfig, query } = require("./mysqlConfig");
 
-// Same structure as create_new_db.md
+// Same structure as create_new_db.md (order matters: users references companies)
 const TABLES = [
-  `CREATE TABLE IF NOT EXISTS \`companies\` (
+  ["companies", `CREATE TABLE IF NOT EXISTS \`companies\` (
     \`id\` int NOT NULL AUTO_INCREMENT,
     \`company_code\` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
     \`name\` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -17,9 +17,9 @@ const TABLES = [
     PRIMARY KEY (\`id\`) USING BTREE,
     UNIQUE KEY \`name\` (\`name\`),
     UNIQUE KEY \`company_code\` (\`company_code\`)
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`],
 
-  `CREATE TABLE IF NOT EXISTS \`users\` (
+  ["users", `CREATE TABLE IF NOT EXISTS \`users\` (
     \`id\` int unsigned NOT NULL AUTO_INCREMENT,
     \`company_code\` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
     \`username\` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -30,7 +30,7 @@ const TABLES = [
     UNIQUE KEY \`username\` (\`username\`),
     KEY \`user_companycode\` (\`company_code\`),
     CONSTRAINT \`user_companycode\` FOREIGN KEY (\`company_code\`) REFERENCES \`companies\` (\`company_code\`) ON DELETE CASCADE ON UPDATE CASCADE
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`],
 ];
 
 async function ensureDatabase() {
@@ -49,8 +49,37 @@ async function ensureDatabase() {
   }
 }
 
+// MySQL checks the CREATE privilege even for "CREATE TABLE IF NOT EXISTS",
+// so only run it for tables that are actually missing. An app user with just
+// SELECT/INSERT/UPDATE/DELETE then works fine once the tables exist.
+async function existingTables() {
+  const rows = await query(
+    "SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()",
+  );
+  return new Set(rows.map((r) => r.name.toLowerCase()));
+}
+
 exports.prepareDatabase = async () => {
   await ensureDatabase();
-  for (const sql of TABLES) await query(sql);
+
+  const existing = await existingTables();
+  const missing = TABLES.filter(([name]) => !existing.has(name));
+
+  for (const [name, sql] of missing) {
+    try {
+      await query(sql);
+      console.log(`🗄️ Created table ${name}`);
+    } catch (error) {
+      if (error.code !== "ER_TABLEACCESS_DENIED_ERROR") throw error;
+      const { user, database } = databaseConfig;
+      throw new Error(
+        `Table '${name}' does not exist and MySQL user '${user}' cannot create it. ` +
+          `Create the tables once with an admin account (see create_new_db.md), ` +
+          `or grant: GRANT CREATE, REFERENCES ON \`${database}\`.* TO '${user}'@'<host>';`,
+        { cause: error },
+      );
+    }
+  }
+
   console.log(`🗄️ Database ${databaseConfig.database} ready (tables checked)`);
 };
