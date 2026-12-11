@@ -2,11 +2,18 @@ const express = require("express");
 const cors = require("cors");
 
 const { version } = require("../package.json");
+const errorLog = require("./utils/errorLog");
+
+errorLog.install(); // capture console.error / unhandled errors into logs/
 
 const app = express();
 
+app.use(errorLog.requestContext);
 app.use(cors());
 app.use(express.json());
+
+// Error log viewer (Basic Auth: LOGS_USER / LOGS_PASSWORD)
+app.use("/logs", require("./routes/logs.routes"));
 
 // Root
 app.get("/", (req, res) => res.redirect(`/api/v1`));
@@ -20,6 +27,12 @@ app.get("/api/v1", (req, res) => {
     timestamp: new Date().toISOString(),
   });
 });
+
+// Swagger UI
+const swaggerUi = require("swagger-ui-express");
+const openapiSpec = require("./docs/openapi");
+app.get("/api-docs.json", (req, res) => res.json(openapiSpec));
+app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(openapiSpec));
 
 // Register routes
 const routes = require("./routes");

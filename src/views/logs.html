@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Error Logs · Fuel Conversion API</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --text: #1d2330; --muted: #667085;
+    --border: #e4e7ec; --code-bg: #f2f4f7; --accent: #2f6fed;
+    --err: #c8322a; --err-bg: #fdecea; --warn: #b26b00; --warn-bg: #fff4e0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1218; --panel: #171b23; --text: #e6e8ee; --muted: #98a2b3;
+      --border: #2a303c; --code-bg: #0b0e13; --accent: #6b9bff;
+      --err: #ff7b72; --err-bg: #3a1d1d; --warn: #f0b45a; --warn-bg: #3a2c14;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 14px/1.5 system-ui, -apple-system, "Segoe UI", "Noto Sans Thai", sans-serif; }
+  header { position: sticky; top: 0; z-index: 1; background: var(--panel);
+    border-bottom: 1px solid var(--border); padding: 12px 16px;
+    display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  h1 { font-size: 16px; margin: 0 auto 0 0; }
+  input, select, button { font: inherit; color: var(--text); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; }
+  input[type=search] { width: 240px; max-width: 100%; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  label.toggle { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+  main { max-width: 1200px; margin: 0 auto; padding: 16px; }
+  .summary { color: var(--muted); margin-bottom: 12px; }
+  .entry { background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; margin-bottom: 8px; overflow: hidden; }
+  .entry > summary { list-style: none; cursor: pointer; padding: 10px 14px;
+    display: grid; grid-template-columns: 70px 64px 1fr; gap: 12px; align-items: baseline; }
+  .entry > summary::-webkit-details-marker { display: none; }
+  .entry[open] > summary { border-bottom: 1px solid var(--border); }
+  .time { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .badge { font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 999px;
+    text-align: center; background: var(--err-bg); color: var(--err); }
+  .badge.warn { background: var(--warn-bg); color: var(--warn); }
+  .headline { min-width: 0; }
+  .headline .req { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  .headline .msg { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .body { padding: 12px 14px; display: grid; gap: 12px; }
+  .body h3 { margin: 0 0 4px; font-size: 12px; text-transform: uppercase;
+    letter-spacing: .04em; color: var(--muted); }
+  pre { margin: 0; background: var(--code-bg); border: 1px solid var(--border);
+    border-radius: 6px; padding: 10px; overflow: auto; max-height: 420px;
+    font: 12.5px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+  .sql { color: var(--err); }
+  .actions { display: flex; gap: 8px; }
+  .empty { text-align: center; color: var(--muted); padding: 48px 0; }
+  @media (max-width: 640px) {
+    .entry > summary { grid-template-columns: 1fr auto; }
+    .entry > summary .headline { grid-column: 1 / -1; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Error Logs</h1>
+  <select id="date" aria-label="Date"></select>
+  <input id="q" type="search" placeholder="ค้นหา: URL, ข้อความ, code…" aria-label="Search">
+  <label class="toggle"><input id="auto" type="checkbox"> Auto refresh 10s</label>
+  <button id="refresh" class="primary">Refresh</button>
+</header>
+<main>
+  <div class="summary" id="summary">Loading…</div>
+  <div id="list"></div>
+</main>
+
+<script>
+(() => {
+  const base = location.pathname.replace(/\/+$/, "");
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, props = {}, ...children) => {
+    const n = document.createElement(tag);
+    Object.assign(n, props);
+    for (const c of children) if (c != null) n.append(c);
+    return n;
+  };
+  const fmtTime = (iso) =>
+    new Date(iso).toLocaleTimeString("th-TH", { timeZone: "Asia/Bangkok", hour12: false });
+  const isEmpty = (v) => v == null || (typeof v === "object" && Object.keys(v).length === 0);
+  const json = (v) => JSON.stringify(v, null, 2);
+
+  const section = (title, content, extra) => {
+    if (isEmpty(content)) return null;
+    const pre = el("pre", { textContent: typeof content === "string" ? content : json(content) });
+    const copy = el("button", { textContent: "Copy", type: "button" });
+    copy.onclick = (e) => { e.preventDefault(); navigator.clipboard?.writeText(pre.textContent); copy.textContent = "Copied"; };
+    return el("div", {}, el("h3", { textContent: title }), pre, extra, el("div", { className: "actions" }, copy));
+  };
+
+  function renderEntry(e) {
+    const status = e.status || e.source;
+    const isServer = !e.status || e.status >= 500;
+    const req = e.request ? `${e.request.method} ${e.request.url}` : e.source;
+
+    const head = el("summary", {},
+      el("span", { className: "time", textContent: fmtTime(e.time) }),
+      el("span", { className: "badge" + (isServer ? "" : " warn"), textContent: String(status) }),
+      el("span", { className: "headline" },
+        el("span", { className: "req", textContent: req }),
+        el("span", { className: "msg", textContent: e.message || "" })));
+
+    const body = el("div", { className: "body" });
+    const add = (n) => n && body.append(n);
+    (e.errors || []).forEach((err, i) => {
+      const { stack, sql, ...rest } = err;
+      add(section(`Error ${i + 1}: ${err.name || ""} ${err.code || ""}`.trim(), stack || err.message));
+      if (sql) body.append(section("SQL", sql));
+      const details = { ...rest }; delete details.message; delete details.name;
+      add(section("Error details", details));
+    });
+    add(section("Request", e.request));
+    add(section("Response", e.response));
+    if ((e.logs || []).length > 1) add(section("console.error during request", e.logs));
+    add(section("Raw entry", e));
+
+    return el("details", { className: "entry" }, head, body);
+  }
+
+  let loading = false;
+  async function load() {
+    if (loading) return;
+    loading = true;
+    try {
+      const params = new URLSearchParams({ q: $("q").value });
+      if ($("date").value) params.set("date", $("date").value);
+      const res = await fetch(`${base}/data?${params}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+
+      const sel = $("date"), current = sel.value || data.date;
+      const dates = data.dates.includes(data.date) ? data.dates : [data.date, ...data.dates];
+      sel.replaceChildren(...dates.map((d) => el("option", { value: d, textContent: d, selected: d === current })));
+
+      const open = new Set([...document.querySelectorAll(".entry[open]")].map((d) => d.dataset.id));
+      $("list").replaceChildren(...data.entries.map((e) => {
+        const node = renderEntry(e);
+        node.dataset.id = e.id;
+        if (open.has(e.id)) node.open = true;
+        return node;
+      }));
+      if (!data.entries.length) $("list").append(el("div", { className: "empty", textContent: "ไม่มี error ในวันนี้ 🎉" }));
+      $("summary").textContent = `${data.entries.length} entries · ${data.date} · updated ${fmtTime(new Date().toISOString())}`;
+    } catch (err) {
+      $("summary").textContent = "Load failed: " + err.message;
+    } finally {
+      loading = false;
+    }
+  }
+
+  let timer, debounce;
+  $("refresh").onclick = load;
+  $("date").onchange = load;
+  $("q").oninput = () => { clearTimeout(debounce); debounce = setTimeout(load, 300); };
+  $("auto").onchange = (e) => { clearInterval(timer); if (e.target.checked) timer = setInterval(load, 10000); };
+  load();
+})();
+</script>
+</body>
+</html>
