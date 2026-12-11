@@ -12,9 +12,6 @@ app.use(errorLog.requestContext);
 app.use(cors());
 app.use(express.json());
 
-// Error log viewer (Basic Auth: LOGS_USER / LOGS_PASSWORD)
-app.use("/logs", require("./routes/logs.routes"));
-
 // Root
 app.get("/", (req, res) => res.redirect(`/api/v1`));
 

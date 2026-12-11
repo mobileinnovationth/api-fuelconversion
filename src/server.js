@@ -5,12 +5,15 @@ const app = require("./app");
 const { PORT, DB_DATABASE } = process.env;
 
 const mysqlConfig = require("./config/mysqlConfig");
+const { prepareDatabase } = require("./config/bootstrap");
 const printRouter = require("./utils/routeLogger");
 
 let dbStatus = "disconnected";
 // connect main DB
 async function startServer() {
   try {
+    // Empty server on first run: create the database and tables first
+    await prepareDatabase();
     await mysqlConfig.connectMySQL();
     dbStatus = `Connected to MySQL (${DB_DATABASE}) ✅`;
 

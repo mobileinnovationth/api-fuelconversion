@@ -111,8 +111,10 @@ exports.updatePassword = async (req, res) => {
       message: "Password updated successfully",
     });
   } catch (error) {
+    // 400, not 401: the session is fine, only the typed password is wrong
     if (error.code === "CURRENT_PASSWORD_INVALID") {
-      return res.status(401).json({
+      return res.status(400).json({
+        code: "CURRENT_PASSWORD_INVALID",
         success: false,
         message: "Current password is incorrect",
       });
@@ -136,6 +138,124 @@ exports.updatePassword = async (req, res) => {
       success: false,
       message: "Internal server error",
     });
+  }
+};
+
+exports.resetPassword = async (req, res) => {
+  try {
+    const targetUserId = Number(req.params.id);
+    if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid user id",
+      });
+    }
+
+    const { new_password, admin_password } = req.body || {};
+
+    if (!new_password || new_password.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: "New password must be at least 6 characters long",
+      });
+    }
+
+    // There is no login token yet, so the SUPER_ADMIN password confirms the action.
+    // 400 (not 401/403) so the web app does not treat it as an expired session.
+    if (!(await userService.verifySuperAdminPassword(admin_password))) {
+      return res.status(400).json({
+        success: false,
+        code: "ADMIN_PASSWORD_INVALID",
+        message: "Superadmin password is incorrect",
+      });
+    }
+
+    await userService.resetPassword(targetUserId, new_password);
+
+    res.status(200).json({
+      success: true,
+      message: "Password reset successfully",
+    });
+  } catch (error) {
+    if (error.code === "USER_NOT_FOUND") {
+      return res.status(404).json({
+        success: false,
+        message: "User not found",
+      });
+    }
+    console.error("Error resetting password:", error);
+    res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+// SUPER_ADMIN renames another user: { username }
+exports.renameUser = async (req, res) => {
+  try {
+    const targetUserId = Number(req.params.id);
+    if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+      return res.status(400).json({ success: false, message: "Invalid user id" });
+    }
+
+    const username = String(req.body?.username || "").trim();
+    if (!/^[a-zA-Z0-9_]{3,30}$/.test(username)) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "Username must be 3-30 characters: letters, numbers and underscores only",
+      });
+    }
+
+    // SUPER_ADMIN rights come from the username, so it can neither be renamed
+    // nor given to someone else
+    if (userService.isSuperAdmin({ username })) {
+      return res.status(400).json({
+        success: false,
+        code: "SUPERADMIN_NAME_RESERVED",
+        message: "This username is reserved",
+      });
+    }
+    const target = await userService.getUserById(targetUserId);
+    if (!target) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+    if (userService.isSuperAdmin(target)) {
+      return res.status(400).json({
+        success: false,
+        code: "SUPERADMIN_RENAME_DENIED",
+        message: "The SUPER_ADMIN account cannot be renamed",
+      });
+    }
+
+    await userService.changeUsername(targetUserId, username);
+
+    res.status(200).json({
+      success: true,
+      message: "Username changed successfully",
+      data: { id: targetUserId, username },
+    });
+  } catch (error) {
+    if (error.code === "USERNAME_SAME") {
+      return res.status(400).json({
+        success: false,
+        code: "USERNAME_SAME",
+        message: "New username must be different from current username",
+      });
+    }
+    if (error.code === "USERNAME_EXISTS" || error.code === "ER_DUP_ENTRY") {
+      return res.status(409).json({
+        success: false,
+        code: "USERNAME_EXISTS",
+        message: "Username already exists",
+      });
+    }
+    if (error.code === "USER_NOT_FOUND") {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+    console.error("Error renaming user:", error);
+    res.status(500).json({ success: false, message: "Internal server error" });
   }
 };
 

@@ -1,4 +1,5 @@
 const db = require("../config/mysqlConfig.js");
+const { SUPER_ADMIN_USERNAME } = require("../utils/superAdmin");
 
 // FUNCTION:
 function companyIdGenerator(insertId, name) {
@@ -12,7 +13,9 @@ async function checkNameIsSameOldname(id, newName) {
   const company = await exports.getCompanyById(id);
 
   if (!company) {
-    throw new Error("Company not found");
+    const error = new Error("Company not found");
+    error.code = "COMPANY_NOT_FOUND";
+    throw error;
   }
 
   return company.name === newName;
@@ -47,7 +50,7 @@ exports.createCompany = async ({ name }) => {
       updated_at: now,
     };
   } catch (error) {
-    throw new Error(error.message);
+    throw error;
   }
 };
 
@@ -58,7 +61,7 @@ exports.getCompanies = async () => {
     const rows = await db.query(sql);
     return rows;
   } catch (error) {
-    throw new Error(error.message);
+    throw error;
   }
 };
 
@@ -68,7 +71,7 @@ exports.getCompanyById = async (id) => {
     const rows = await db.query(sql, [id]);
     return rows[0];
   } catch (error) {
-    throw new Error(error.message);
+    throw error;
   }
 };
 
@@ -78,17 +81,35 @@ exports.getCompanyByCode = async (companyCode) => {
     const rows = await db.query(sql, [companyCode]);
     return rows[0];
   } catch (error) {
-    throw new Error(error.message);
+    throw error;
   }
 };
 
-// SERVICE: DELETE
+// SERVICE: DELETE (the users of the company are deleted too — FK cascade)
 exports.deleteCompany = async (id) => {
   try {
+    const company = await exports.getCompanyById(id);
+    if (!company) {
+      const error = new Error("Company not found");
+      error.code = "COMPANY_NOT_FOUND";
+      throw error;
+    }
+
+    // Deleting this company would also delete the SUPER_ADMIN account
+    const admins = await db.query(
+      "SELECT id FROM users WHERE company_code = ? AND UPPER(username) = ?",
+      [company.company_code, SUPER_ADMIN_USERNAME],
+    );
+    if (admins.length > 0) {
+      const error = new Error("This company contains the SUPER_ADMIN account");
+      error.code = "COMPANY_HAS_SUPERADMIN";
+      throw error;
+    }
+
     const sql = "DELETE FROM companies WHERE id = ?";
     await db.query(sql, [id]);
   } catch (error) {
-    throw new Error(error.message);
+    throw error;
   }
 };
 
@@ -116,10 +137,12 @@ exports.updateCompany = async (id, { name }) => {
 
     const result = await db.query(sql, [name, now, id]);
     if (result.affectedRows === 0) {
-      throw new Error("Company not found");
+      const error = new Error("Company not found");
+      error.code = "COMPANY_NOT_FOUND";
+      throw error;
     }
     return { id, name, updated_at: now };
   } catch (error) {
-    throw new Error(error.message);
+    throw error;
   }
 };

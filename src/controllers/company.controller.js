@@ -1,15 +1,43 @@
 const bcrypt = require("bcrypt");
 const companyService = require("../services/company.service.js");
 
+// Map known service/DB errors to HTTP statuses (400, not 401/403, for rule violations)
+function sendError(res, error, fallbackLog) {
+  if (error.code === "ER_DUP_ENTRY") {
+    return res.status(409).json({ message: "Company name already exists" });
+  }
+  if (error.code === "COMPANY_NOT_FOUND") {
+    return res.status(404).json({ message: "Company not found" });
+  }
+  if (error.code === "NAME_UNCHANGED") {
+    return res.status(422).json({ message: error.message });
+  }
+  if (error.code === "COMPANY_HAS_SUPERADMIN") {
+    return res.status(400).json({
+      message: "Cannot delete the company that contains the SUPER_ADMIN account",
+    });
+  }
+  console.error(fallbackLog, error);
+  return res.status(500).json({ message: error.message });
+}
+
+// Trimmed company name, or null when it is missing / too long
+function cleanName(name) {
+  const value = typeof name === "string" ? name.trim() : "";
+  return value && value.length <= 255 ? value : null;
+}
+
 // POST
 exports.createCompany = async (req, res) => {
   try {
-    const { name } = req.body;
+    const name = cleanName(req.body?.name);
+    if (!name) {
+      return res.status(400).json({ message: "Company name is required (max 255 characters)" });
+    }
     const company = await companyService.createCompany({ name });
     res.status(201).json(company);
   } catch (error) {
-    console.error("Error creating company:", error);
-    res.status(500).json({ message: error.message });
+    sendError(res, error, "Error creating company:");
   }
 };
 
@@ -59,8 +87,7 @@ exports.deleteCompany = async (req, res) => {
     await companyService.deleteCompany(id);
     res.status(204).send();
   } catch (error) {
-    console.error("Error deleting company:", error);
-    res.status(500).json({ message: error.message });
+    sendError(res, error, "Error deleting company:");
   }
 };
 
@@ -68,11 +95,13 @@ exports.deleteCompany = async (req, res) => {
 exports.updateCompany = async (req, res) => {
   try {
     const { id } = req.params;
-    const { name } = req.body;
+    const name = cleanName(req.body?.name);
+    if (!name) {
+      return res.status(400).json({ message: "Company name is required (max 255 characters)" });
+    }
     const updatedCompany = await companyService.updateCompany(id, { name });
     res.status(200).json(updatedCompany);
   } catch (error) {
-    console.error("Error updating company:", error);
-    res.status(500).json({ message: error.message });
+    sendError(res, error, "Error updating company:");
   }
 };

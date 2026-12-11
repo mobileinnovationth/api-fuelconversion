@@ -72,6 +72,7 @@ const query = (sql, params = []) => {
 };
 
 module.exports = {
+  databaseConfig,
   connection,
   pool,
   query,

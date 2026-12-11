@@ -9,10 +9,10 @@ const SALT_ROUNDS = 10;
 // Columns that are safe to send to clients (never password_hash)
 const PUBLIC_COLUMNS = "id, username, company_code, created_at, updated_at";
 
-// There is no role column — the SUPERADMIN account is identified by its username
-const SUPERADMIN_USERNAME = "SUPERADMIN";
-exports.isSuperAdmin = (user) =>
-  String(user?.username || "").toUpperCase() === SUPERADMIN_USERNAME;
+const { SUPER_ADMIN_USERNAME, isSuperAdminName } = require("../utils/superAdmin");
+
+// There is no role column — the SUPER_ADMIN account is identified by its username
+exports.isSuperAdmin = (user) => isSuperAdminName(user?.username);
 
 exports.createUser = async ({ username, password, company_code }) => {
   try {
@@ -62,6 +62,29 @@ exports.isUsernameTaken = async (username) => {
   const sql = "SELECT COUNT(*) AS count FROM users WHERE username = ?";
   const rows = await db.query(sql, [username]);
   return rows[0].count > 0;
+};
+
+// Checks a password against the SUPER_ADMIN account (used to confirm admin actions)
+exports.verifySuperAdminPassword = async (password) => {
+  if (!password) return false;
+  const admin = await exports.getUserByUsername(SUPER_ADMIN_USERNAME);
+  if (!admin) return false;
+  return bcrypt.compare(password, admin.password_hash);
+};
+
+// Admin reset: sets a new password without needing the old one
+exports.resetPassword = async (userId, newPassword) => {
+  const passwordHash = await bcrypt.hash(newPassword, SALT_ROUNDS);
+  const result = await db.query(
+    "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
+    [passwordHash, new Date(), userId],
+  );
+
+  if (result.affectedRows === 0) {
+    const error = new Error("User not found");
+    error.code = "USER_NOT_FOUND";
+    throw error;
+  }
 };
 
 exports.getUserByUsername = async (username) => {
@@ -124,10 +147,10 @@ exports.updatePassword = async (userId, currentPassword, newPassword) => {
   const result = await db.query(
     `
     UPDATE users
-    SET password_hash = ?, password_changed_at = ?, updated_at = ?
+    SET password_hash = ?, updated_at = ?
     WHERE id = ?
     `,
-    [passwordHash, now, now, userId],
+    [passwordHash, now, userId],
   );
 
   if (result.affectedRows === 0) {
@@ -152,7 +175,9 @@ exports.changeUsername = async (userId, newUsername) => {
   ]);
 
   if (!user) {
-    throw new Error("User not found");
+    const error = new Error("User not found");
+    error.code = "USER_NOT_FOUND";
+    throw error;
   }
 
   // 2. เช็คชื่อเหมือนเดิม
