@@ -1,12 +1,22 @@
+const path = require("path");
+require("dotenv").config({ path: path.resolve(__dirname, "../../.env") });
+
 const mysql = require("mysql2");
 
 const { DB_HOST, DB_USER, DB_PASSWORD, DB_DATABASE, DB_PORT } = process.env;
+
+const DB_NAME = DB_DATABASE || "fuelconversion";
+if (!DB_DATABASE) {
+  console.warn(
+    "⚠️ DB_DATABASE not set in .env — using default 'fuelconversion'",
+  );
+}
 
 const databaseConfig = {
   host: DB_HOST,
   user: DB_USER,
   password: DB_PASSWORD,
-  database: DB_DATABASE,
+  database: DB_NAME,
   port: Number(DB_PORT),
 };
 

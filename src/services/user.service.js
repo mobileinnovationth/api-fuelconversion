@@ -76,7 +76,7 @@ exports.getAllUsers = async () => {
 
 exports.updatePassword = async (userId, currentPassword, newPassword) => {
   // 1. ดึง password เดิม
-  const [[user]] = await db.query(
+  const [user] = await db.query(
     "SELECT password_hash FROM users WHERE id = ?",
     [userId],
   );
@@ -139,7 +139,7 @@ exports.changeUsername = async (userId, newUsername) => {
   if (!newUsername) return;
 
   // 1. ดึง username ปัจจุบัน
-  const [[user]] = await db.query("SELECT username FROM users WHERE id = ?", [
+  const [user] = await db.query("SELECT username FROM users WHERE id = ?", [
     userId,
   ]);
 
@@ -155,7 +155,7 @@ exports.changeUsername = async (userId, newUsername) => {
   }
 
   // 3. เช็ค username ซ้ำกับคนอื่น
-  const [existing] = await db.query(
+  const existing = await db.query(
     "SELECT id FROM users WHERE username = ? AND id != ?",
     [newUsername, userId],
   );
