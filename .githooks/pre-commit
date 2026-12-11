@@ -1,0 +1,28 @@
+#!/bin/sh
+# Bump the patch version (1.0.0 -> 1.0.1) on every commit and include package.json in it.
+# Skip once with:  SKIP_VERSION_BUMP=1 git commit ...
+
+[ "$SKIP_VERSION_BUMP" = "1" ] && exit 0
+
+# Nothing staged -> the commit will fail anyway, don't bump
+git diff --cached --quiet && exit 0
+
+# Merge commits keep the version they already have
+[ -f "$(git rev-parse --git-dir)/MERGE_HEAD" ] && exit 0
+
+node -e '
+const fs = require("fs");
+const file = "package.json";
+const raw = fs.readFileSync(file, "utf8");
+const pkg = JSON.parse(raw);
+const parts = String(pkg.version || "0.0.0").split(".").map((n) => parseInt(n, 10) || 0);
+while (parts.length < 3) parts.push(0);
+parts[2] += 1;
+const next = parts.slice(0, 3).join(".");
+// replace only the version line, keep the rest of the file (formatting, line endings) as is
+const updated = raw.replace(/("version"\s*:\s*")[^"]*(")/, "$1" + next + "$2");
+fs.writeFileSync(file, updated);
+console.log("[pre-commit] version " + pkg.version + " -> " + next);
+' || exit 1
+
+git add package.json
