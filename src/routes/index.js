@@ -18,7 +18,7 @@ const setupRoutes = require("./setup.routes");
 router.use("/auth", authRoutes);
 // First-run setup (only works while there are no users)
 router.use("/setup", setupRoutes);
-// Browser page: signs in with the SUPER_ADMIN username/password (Basic Auth)
+// Error log viewer: public, no password
 router.use("/logs", logsRoutes);
 
 // Routes below need "Authorization: Bearer <token>" from POST /auth/login
